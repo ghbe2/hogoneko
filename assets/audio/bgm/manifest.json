@@ -1,0 +1,15 @@
+{
+  "processing": "FFmpeg loudnorm I=-20 LUFS TP=-2 dBTP LRA=7; 44.1kHz stereo MP3 128kbps",
+  "notes": "ユーザー指定の6曲で以前の候補を置き換える。原音はbgm-sourceに保持。OPはタイトルと冒頭イントロ、部屋は1曲ループ。",
+  "purpose": "つぐねこ 本編BGM 差し替え指定",
+  "approved": "2026-12-10",
+  "sources": {
+    "clinic": "病院.mp3",
+    "town": "街.mp3",
+    "room": "部屋.mp3",
+    "shop": "ホームセンター.mp3",
+    "opening": "OP.mp3",
+    "center": "保護センター.mp3"
+  },
+  "sourceDirectory": "G:/マイドライブ/sugar cage/修正/bgm"
+}

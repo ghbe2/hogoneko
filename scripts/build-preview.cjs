@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const root = path.resolve(__dirname, '..');
+const delivery = process.env.DELIVERY_BUILD === '1';
 const buildId=require('node:child_process').execFileSync('git',['-c','safe.directory='+root.replace(/\\/g,'/'),'rev-parse','--short','HEAD'],{cwd:root,encoding:'utf8'}).trim()+(process.env.PREVIEW_COMMITTED==='1'?'':'-local');
 // Optional release snapshot: do not publish unrelated work-in-progress assets.
 function readSource(file){return process.env.PREVIEW_COMMITTED==='1'&&path.relative(root,file).replace(/\\/g,'/')!=='TYPE_MATCHUP_v0.1.html'
@@ -21,6 +22,15 @@ const base=path.dirname(path.join(root,relativePage));
 let source = readSource(path.join(root, relativePage)).replace('<head>','<head>\n<meta name="tsuguneko-build" content="'+buildId+'">').replace(/<script src="([^"]+)"><\/script>/g, (_, relative) => {
   const file = path.resolve(base, relative);
   if (!file.startsWith(root + path.sep)) throw new Error('External script not allowed: ' + relative);
+  if(delivery && relativePage==='index.html'){
+   if(relative==='game-v030.js')return '<script>const checkMode=false,checkScenario=null;</script>';
+   if(['game-debug-start.js','game-diagnostics.js','game-palette-review.js','alpha-report-config.js','game-alpha-report.js','assets/vendor/html2canvas.min.js'].includes(relative))return '';
+   if(relative==='game-v017.js'){
+    const code=readSource(file).replace('DEBUG_CLOCK_ENABLED=true','DEBUG_CLOCK_ENABLED=false')
+     .replace(/^.*insertAdjacentHTML.*class="new-release-game".*$/m,'');
+    return '<script>\n'+code.replace(/<\/script/gi,'<\\/script')+'\n</script>';
+   }
+  }
   return '<script>\n' + readSource(file).replace(/<\/script/gi, '<\\/script') + '\n</script>';
 });
 // Embed the town artwork as well; encrypted releases must not depend on loose assets.
@@ -43,15 +53,30 @@ if(relativePage!=='ui-color-review.html'&&relativePage!=='index.html'&&relativeP
 }
 return source;
 }
-const source=inlinePage('index.html');
+let source=inlinePage('index.html');
+if(delivery){
+ source=source.replace(/const SAVE_KEY = [^\r\n]+/, "const SAVE_KEY = 'hogoneko_mock_save';");
+ source=source.replace(/const intakeButton = [^\r\n]+/, 'const intakeButton = "";');
+}
 const encrypted = Buffer.concat([cipher.update(source), cipher.final(), cipher.getAuthTag()]);
 const payload = {salt:salt.toString('base64'),iv:iv.toString('base64'),data:encrypted.toString('base64'),iterations};
 const template = fs.readFileSync(path.join(__dirname, 'preview-gate.html'), 'utf8');
 fs.mkdirSync(path.join(root, 'docs'), {recursive:true});
-fs.writeFileSync(path.join(root, 'docs/index.html'), template.replace('__PREVIEW_PAYLOAD__', JSON.stringify(payload)));
+const entry=delivery?template.replaceAll('つぐねこ｜アルファテスト用','つぐねこ')
+ .replace('アルファテスト用<br>','').replace('<small>開発中のアルファテスト版です</small>',''):template;
+fs.writeFileSync(path.join(root, 'docs/index.html'), entry.replace('__PREVIEW_PAYLOAD__', JSON.stringify(payload)));
 fs.writeFileSync(path.join(root, 'docs/.nojekyll'), '');
+// Ship only the six approved BGM files; trial/free-plan audio stays local.
+const bgmOutput=path.join(root,'docs/assets/audio/bgm');fs.mkdirSync(bgmOutput,{recursive:true});
+const seOutput=path.join(root,'docs/assets/audio/se');fs.mkdirSync(seOutput,{recursive:true});
+for(const name of ['rustle','crowd']){const relative='assets/audio/se/'+name+'.mp3';const bytes=process.env.PREVIEW_COMMITTED==='1'?require('node:child_process').execFileSync('git',['-c','safe.directory='+root.replace(/\\/g,'/'),'show','HEAD:'+relative],{cwd:root,maxBuffer:32*1024*1024}):fs.readFileSync(path.join(root,relative));fs.writeFileSync(path.join(seOutput,name+'.mp3'),bytes);}
+for(const name of ['opening','room','town','shop','clinic','center']){
+ const relative='assets/audio/bgm/'+name+'.mp3';
+ const bytes=process.env.PREVIEW_COMMITTED==='1'?require('node:child_process').execFileSync('git',['-c','safe.directory='+root.replace(/\\/g,'/'),'show','HEAD:'+relative],{cwd:root,maxBuffer:32*1024*1024}):fs.readFileSync(path.join(root,relative));
+ fs.writeFileSync(path.join(bgmOutput,name+'.mp3'),bytes);
+}
 fs.writeFileSync(path.join(root, 'docs/robots.txt'), 'User-agent: *\nDisallow: /\n');
-for(const page of ['ui-color-review.html','heart-fall.html','heart-study.html','check.html','check-view.html','TYPE_MATCHUP_v0.1.html',...['cat-lab','toy-study','interior-toy-study','scene-study','room-study'].map(name=>'art/cat-directions/'+name+'.html')]){
+for(const page of delivery?[]:['ui-color-review.html','heart-fall.html','heart-study.html','check.html','check-view.html','TYPE_MATCHUP_v0.1.html',...['cat-lab','toy-study','interior-toy-study','scene-study','room-study'].map(name=>'art/cat-directions/'+name+'.html')]){
  const pageIv=crypto.randomBytes(12),pageCipher=crypto.createCipheriv('aes-256-gcm',key,pageIv);
  const data=Buffer.concat([pageCipher.update(inlinePage(page)),pageCipher.final(),pageCipher.getAuthTag()]);
  const output=path.join(root,'docs',page);fs.mkdirSync(path.dirname(output),{recursive:true});
