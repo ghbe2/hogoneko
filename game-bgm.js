@@ -5,7 +5,7 @@
  const tracks={room:['room'],opening:['opening'],town:['town'],shop:['shop'],clinic:['clinic'],center:['center']};
  const audio=new Audio();audio.preload='metadata';audio.volume=0;
  let desired=null,current=null,unlocked=false,frame=0,serial=0,blocked=false;
- const volume=.35;
+ const volume=.21;
  function scene(s){
   if(titleScreenOpen||s.campaign.phase==='story')return 'opening';
   const p=s.campaign.phase;
